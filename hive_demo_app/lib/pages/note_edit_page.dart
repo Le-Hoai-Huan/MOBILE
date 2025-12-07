@@ -1,3 +1,4 @@
+// pages/note_edit_page.dart
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -12,49 +13,113 @@ class NoteEditPage extends StatefulWidget {
 }
 
 class _NoteEditPageState extends State<NoteEditPage> {
-  final _titleController = TextEditingController();
-  final _contentController = TextEditingController();
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _contentCtrl;
 
   @override
   void initState() {
     super.initState();
-    if (widget.note != null) {
-      _titleController.text = widget.note!.title;
-      _contentController.text = widget.note!.content;
-    }
+    _titleCtrl = TextEditingController(text: widget.note?.title ?? '');
+    _contentCtrl = TextEditingController(text: widget.note?.content ?? '');
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _contentCtrl.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final isEdit = widget.note != null;
     final box = Hive.box<Note>('notes');
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.note == null ? 'Add Note' : 'Edit Note')),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            TextField(controller: _titleController, decoration: const InputDecoration(labelText: 'Title')),
-            const SizedBox(height: 16),
-            TextField(controller: _contentController, decoration: const InputDecoration(labelText: 'Content'), maxLines: 5),
-            const SizedBox(height: 20),
-            ElevatedButton(
+      appBar: AppBar(
+        title: Text(isEdit ? 'Chỉnh sửa' : 'Thêm ghi chú'),
+        actions: [
+          if (isEdit)
+            IconButton(
+              icon: const Icon(Icons.delete),
               onPressed: () {
-                final title = _titleController.text;
-                final content = _contentController.text;
-                if (title.isEmpty || content.isEmpty) return;
-
-                if (widget.note != null) {
-                  widget.note!.title = title;
-                  widget.note!.content = content;
-                  widget.note!.save();
-                } else {
-                  box.add(Note(title: title, content: content, createdAt: DateTime.now()));
-                }
-
+                widget.note!.delete(); // Xóa thẳng trong Hive
                 Navigator.pop(context);
               },
-              child: const Text('Save'),
+            ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            TextField(
+              controller: _titleCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Tiêu đề',
+                border: OutlineInputBorder(),
+              ),
+              textCapitalization: TextCapitalization.sentences,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _contentCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nội dung',
+                border: OutlineInputBorder(),
+                alignLabelWithHint: true,
+              ),
+              maxLines: 10,
+              textCapitalization: TextCapitalization.sentences,
+            ),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () {
+                  final title = _titleCtrl.text.trim();
+                  final content = _contentCtrl.text.trim();
+                  if (title.isEmpty || content.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Vui lòng nhập đầy đủ tiêu đề và nội dung',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
+
+                  if (isEdit) {
+                    // Cập nhật: sửa thuộc tính → gọi save()
+                    widget.note!
+                      ..title = title
+                      ..content = content
+                      ..save();
+                  } else {
+                    box.add(
+                      // Thêm mới: dùng box.add()
+                      Note(
+                        title: title,
+                        content: content,
+                        createdAt: DateTime.now(),
+                      ),
+                    );
+                  }
+
+                  Navigator.pop(context); //nhờ ValueListenableBuilder
+                },
+                child: Text(
+                  isEdit ? 'Cập nhật' : 'Lưu lại',
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
             ),
           ],
         ),
